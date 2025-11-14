@@ -1,0 +1,167 @@
+‎users
+‎  - uid
+‎    name
+‎    email
+‎    isAdmin: true/false
+‎    walletBalance
+‎    cashbackHistory[]
+‎
+‎orders
+‎  - orderId
+‎    buyerId
+‎    sellerId
+‎    total
+‎    status
+‎    date
+‎
+‎adminWallet
+‎  - main
+‎    totalBalance
+‎    transactions[]
+‎
+‎withdrawRequests
+‎  - requestId
+‎    adminId
+‎    amount
+‎    method
+‎    statusimport 'package:flutter/material.dart';
+‎import 'package:firebase_core/firebase_core.dart';
+‎import 'screens/home_screen.dart';
+‎import 'screens/wallet_screen.dart';
+‎import 'screens/admin_dashboard.dart';
+‎
+‎void main() async {
+‎  WidgetsFlutterBinding.ensureInitialized();
+‎  await Firebase.initializeApp();
+‎  runApp(BigCart());
+‎}
+‎
+‎class BigCart extends StatelessWidget {
+‎  @override
+‎  Widget build(BuildContext context) {
+‎    return MaterialApp(
+‎      title: 'Big Cart',
+‎      theme: ThemeData(
+‎        primaryColor: Colors.green,
+‎        brightness: Brightness.dark,
+‎      ),
+‎      home: HomeScreen(),
+‎    );
+‎  }
+‎}Future<void> addCashback(String userId, double amount) async {
+‎  double cashback = amount * 0.10;
+‎
+‎  await FirebaseFirestore.instance
+‎      .collection('users')
+‎      .doc(userId)
+‎      .update({
+‎    'walletBalance': FieldValue.increment(cashback),
+‎    'cashbackHistory': FieldValue.arrayUnion([
+‎      {
+‎        'amount': cashback,
+‎        'date': DateTime.now().millisecondsSinceEpoch,
+‎      }
+‎    ])
+‎  });
+‎}exports.generateCommission = functions.firestore
+‎.document('orders/{orderId}')
+‎.onCreate(async (snap, context) => {
+‎    const data = snap.data();
+‎    const commission = data.total * 0.21;
+‎
+‎    await admin.firestore().collection("adminWallet").doc("main").update({
+‎        totalBalance: admin.firestore.FieldValue.increment(commission),
+‎        transactions: admin.firestore.FieldValue.arrayUnion({
+‎            amount: commission,
+‎            type: "commission",
+‎            orderId: context.params.orderId,
+‎            date: Date.now(),
+‎        })
+‎    });
+‎});class AdminWallet extends StatelessWidget {
+‎  final wallet = FirebaseFirestore.instance.collection('adminWallet').doc('main');
+‎
+‎  @override
+‎  Widget build(BuildContext context) {
+‎    return Scaffold(
+‎      appBar: AppBar(title: Text("Admin Wallet")),
+‎      body: StreamBuilder<DocumentSnapshot>(
+‎        stream: wallet.snapshots(),
+‎        builder: (context, snap) {
+‎          if (!snap.hasData) return CircularProgressIndicator();
+‎          var data = snap.data!;
+‎
+‎          return Column(
+‎            children: [
+‎              Text("Total Balance: ${data['totalBalance']} PKR",
+‎                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+‎
+‎              ElevatedButton(
+‎                child: Text("Withdraw"),
+‎                onPressed: () => Navigator.push(
+‎                    context, MaterialPageRoute(builder: (_) => WithdrawScreen())),
+‎              )
+‎            ],
+‎          );
+‎        },
+‎      ),
+‎    );
+‎  }
+‎}Future<void> createWithdraw(double amount, String method) async {
+‎  final uid = FirebaseAuth.instance.currentUser!.uid;
+‎
+‎  await FirebaseFirestore.instance.collection("withdrawRequests").add({
+‎    "adminId": uid,
+‎    "amount": amount,
+‎    "method": method,
+‎    "status": "pending",
+‎    "date": DateTime.now().millisecondsSinceEpoch
+‎  });
+‎
+‎  await FirebaseFirestore.instance
+‎      .collection("adminWallet")
+‎      .doc("main")
+‎      .update({
+‎    "totalBalance": FieldValue.increment(-amount)
+‎  });
+‎}rules_version = '2';
+‎service cloud.firestore {
+‎  match /databases/{database}/documents {
+‎
+‎    // USERS
+‎    match /users/{userId} {
+‎      allow read, update: if request.auth.uid == userId;
+‎      allow create: if request.auth.uid != null;
+‎      allow delete: if false;
+‎    }
+‎
+‎    // ORDERS (Users can only create their own)
+‎    match /orders/{orderId} {
+‎      allow create: if request.auth != null;
+‎      allow read: if true;
+‎    }
+‎
+‎    // ADMIN WALLET - Only Admin User
+‎    match /adminWallet/{docId} {
+‎      allow read, write: if request.auth.token.isAdmin == true;
+‎    }
+‎
+‎    // WITHDRAW REQUESTS
+‎    match /withdrawRequests/{id} {
+‎      allow create: if request.auth.token.isAdmin == true;
+‎      allow read: if request.auth.token.isAdmin == true;
+‎    }
+‎  }
+‎}users → yourUID → isAdmin: true/lib
+‎  /screens
+‎  /widgets
+‎  /models
+‎  /services
+‎  main.dart
+‎
+‎/firebase
+‎/functions
+‎/security_rules
+‎
+‎/assets/logo.png
+‎pubspec.yaml
